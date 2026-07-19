@@ -15,7 +15,12 @@ RUN dpkg --add-architecture i386 && apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -u 1000 -d /home/steam -m -s /bin/bash steam \
     && mkdir -p /opt/steamcmd && cd /opt/steamcmd \
-    && curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar xz
+    && curl -fsSL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar xz \
+    # Prime steamcmd at BUILD time: self-update + client libs land in the
+    # image permanently, so fast-boot pods (which skip steamcmd) still have
+    # a valid steamclient.so for the game to dlopen, and first runs skip
+    # the cold-start self-update race.
+    && /opt/steamcmd/steamcmd.sh +quit
 
 COPY entrypoint.sh /usr/local/bin/entrypoint
 RUN chmod +x /usr/local/bin/entrypoint

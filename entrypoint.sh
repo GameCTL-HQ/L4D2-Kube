@@ -25,8 +25,18 @@ find "$DATA" -path "$DATA/.gamectl/steamhome" -prune -o ! -user "$uid" -exec cho
 
 steamcmd_update() {
   for i in 1 2 3 4 5 6; do
+    # L4D2 quirk (app 222860): the app config gates a plain linux app_update
+    # behind "Invalid platform". The known-good sequence (same one the srcds
+    # community images use) is a windows-platform pass first — it primes the
+    # manifest — then the linux pass swaps in the Linux server binaries.
+    if [ "$appid" = "222860" ] && [ ! -x "$GAMEDIR/srcds_run" ]; then
+      HOME="$DATA/.gamectl/steamhome" /opt/steamcmd/steamcmd.sh \
+        +force_install_dir "$GAMEDIR" +login anonymous \
+        +@sSteamCmdForcePlatformType windows +app_update "$appid" validate +quit || true
+    fi
     HOME="$DATA/.gamectl/steamhome" /opt/steamcmd/steamcmd.sh \
-      +force_install_dir "$GAMEDIR" +login anonymous +app_update "$appid" validate +quit && return 0
+      +force_install_dir "$GAMEDIR" +login anonymous \
+      +@sSteamCmdForcePlatformType linux +app_update "$appid" validate +quit && return 0
     echo "gamectl: steamcmd attempt $i failed — clearing appcache and retrying" >&2
     rm -rf "$DATA/.gamectl/steamhome/Steam/appcache" 2>/dev/null || true
     [ "$i" -ge 4 ] && { echo "gamectl: resetting steam state" >&2; rm -rf "$DATA/.gamectl/steamhome/Steam" 2>/dev/null || true; }
@@ -72,7 +82,7 @@ run=("$GAMEDIR/srcds_run" -game "$gamedirname" -port "$port" -ip 0.0.0.0
 echo "gamectl: starting srcds ($gamedirname) — map ${startmap}, ${port}/udp, ${maxplayers} slots"
 cd "$GAMEDIR"
 if [ "$(id -u)" = "0" ]; then
-  exec setpriv --reuid "$uid" --regid "$gid" --clear-groups "${run[@]}"
+  exec setpriv --reuid "$uid" --regid "$gid" --clear-groups env HOME=/home/steam "${run[@]}"
 else
-  exec "${run[@]}"
+  exec env HOME=/home/steam "${run[@]}"
 fi
